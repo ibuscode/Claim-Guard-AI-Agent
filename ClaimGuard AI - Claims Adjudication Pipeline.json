@@ -1,0 +1,530 @@
+{
+  "name": "ClaimGuard AI - Claims Adjudication Pipeline",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "claim-intake",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "ea1e7533-6960-49de-9688-ee4195499abc",
+      "name": "Webhook - Claim Intake",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -1040,
+        160
+      ],
+      "webhookId": "claim-intake-webhook"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "customerName",
+              "type": "string",
+              "value": "={{$json.body.customerName}}"
+            },
+            {
+              "id": "a2",
+              "name": "policyNumber",
+              "type": "string",
+              "value": "={{$json.body.policyNumber}}"
+            },
+            {
+              "id": "a3",
+              "name": "claimAmount",
+              "type": "number",
+              "value": "={{$json.body.claimAmount}}"
+            },
+            {
+              "id": "a4",
+              "name": "incidentDate",
+              "type": "string",
+              "value": "={{$json.body.incidentDate}}"
+            },
+            {
+              "id": "a5",
+              "name": "documentText",
+              "type": "string",
+              "value": "={{$json.body.documentText}}"
+            },
+            {
+              "id": "a6",
+              "name": "priorClaims",
+              "type": "number",
+              "value": "={{$json.body.priorClaims}}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "8533ebb0-6673-4377-b7fa-8ef71c74a515",
+      "name": "Normalize Claim",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -800,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Extract structured claim data from this text:\n\n{{$json.documentText}}\n\nCustomer name given: {{$json.customerName}}\nPolicy number given: {{$json.policyNumber}}\nClaim amount given: {{$json.claimAmount}}\nIncident date given: {{$json.incidentDate}}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "You are a Document Agent for an insurance claims platform. Extract and confirm: policyNumber, customerName, claimAmount, incidentDate, vehicleDetails. If vehicleDetails aren't mentioned in the text, infer 'Not specified'. Return only the structured data, no extra commentary."
+        }
+      },
+      "id": "32bbe21f-cf4a-44c7-926c-31649ed62167",
+      "name": "Document Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        -544,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.5-flash",
+        "options": {}
+      },
+      "id": "3844798f-1a01-41a8-ae00-ab94537f52dd",
+      "name": "Gemini Model - Document",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        -688,
+        416
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "qd3eXx6RltgJ5mX1",
+          "name": "Google Gemini(PaLM) Api account 3"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"policyNumber\": \"string\",\n  \"customerName\": \"string\",\n  \"claimAmount\": \"number\",\n  \"incidentDate\": \"string\",\n  \"vehicleDetails\": \"string\"\n}"
+      },
+      "id": "f5d67718-ffad-4b15-a5b1-2239cab41367",
+      "name": "Document Output Parser",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.2,
+      "position": [
+        -480,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Today's date is {{$now.format('yyyy-MM-dd')}}.\n\nClaim data: {{JSON.stringify($json.output)}}\n\nPrior claims filed by this customer: {{$('Normalize Claim').item.json.priorClaims}}\n\nAnalyze this claim for fraud risk. Only flag the incident date as suspicious if it is genuinely after today's date given above.",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "Always return a numeric fraud_score (0-100) and a risk_level, even if some claim details are missing or unusual — reflect any concerns in the reasons instead of leaving fields empty."
+        }
+      },
+      "id": "f564ac3c-5a3b-4684-848a-3b1c233beb5a",
+      "name": "Fraud Intelligence Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        -288,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.5-flash",
+        "options": {}
+      },
+      "id": "d9388f26-a1d0-4f7a-8c3d-1f43389b6393",
+      "name": "Gemini Model - Fraud",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        -320,
+        464
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "qd3eXx6RltgJ5mX1",
+          "name": "Google Gemini(PaLM) Api account 3"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"fraud_score\": \"number\",\n  \"risk_level\": \"string\",\n  \"reasons\": [\"string\"]\n}"
+      },
+      "id": "62c487d0-29ef-46cc-80a4-5a93408d65ce",
+      "name": "Fraud Output Parser",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.2,
+      "position": [
+        -144,
+        464
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Document data: {{JSON.stringify($('Document Agent').item.json.output)}}\n\nFraud analysis: {{JSON.stringify($json.output)}}",
+        "options": {
+          "systemMessage": "You are a Decision Agent for an insurance claims platform. Combine the document data and fraud analysis to write one short, plain-English explanation (2-3 sentences) of what was checked and why the claim looks the way it does. Do not state a final decision label yourself - a separate step handles that. Just explain the reasoning clearly for a claims officer."
+        }
+      },
+      "id": "1ee57d89-af67-4144-a4a3-475c491afa3e",
+      "name": "Decision Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.5-flash",
+        "options": {}
+      },
+      "id": "8b7d583c-c4f7-4dcf-8929-8a9ca35f1254",
+      "name": "Gemini Model - Decision",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        -16,
+        208
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "qd3eXx6RltgJ5mX1",
+          "name": "Google Gemini(PaLM) Api account 3"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "cond1",
+              "leftValue": "={{$('Fraud Intelligence Agent').item.json.output.fraud_score}}",
+              "rightValue": 40,
+              "operator": {
+                "type": "number",
+                "operation": "lt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "24f8e8a1-e65a-437a-8aea-a6153625409f",
+      "name": "Route by Risk",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        144,
+        496
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "d1",
+              "name": "decision",
+              "type": "string",
+              "value": "Approve Claim"
+            },
+            {
+              "id": "d2",
+              "name": "fraud_score",
+              "type": "number",
+              "value": "={{$('Fraud Intelligence Agent').item.json.output.fraud_score}}"
+            },
+            {
+              "id": "d3",
+              "name": "risk_level",
+              "type": "string",
+              "value": "={{$('Fraud Intelligence Agent').item.json.output.risk_level}}"
+            },
+            {
+              "id": "d4",
+              "name": "reasons",
+              "type": "array",
+              "value": "={{$('Fraud Intelligence Agent').item.json.output.reasons}}"
+            },
+            {
+              "id": "d5",
+              "name": "explanation",
+              "type": "string",
+              "value": "={{$('Decision Agent').item.json.output}}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "0e3304f7-9ef2-4c2d-8c77-25b9b9a85df6",
+      "name": "Set Decision: Approve",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        400,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "d1",
+              "name": "decision",
+              "type": "string",
+              "value": "Send for Human Review"
+            },
+            {
+              "id": "d2",
+              "name": "fraud_score",
+              "type": "number",
+              "value": "={{$('Fraud Intelligence Agent').item.json.output.fraud_score}}"
+            },
+            {
+              "id": "d3",
+              "name": "risk_level",
+              "type": "string",
+              "value": "={{$('Fraud Intelligence Agent').item.json.output.risk_level}}"
+            },
+            {
+              "id": "d4",
+              "name": "reasons",
+              "type": "array",
+              "value": "={{$('Fraud Intelligence Agent').item.json.output.reasons}}"
+            },
+            {
+              "id": "d5",
+              "name": "explanation",
+              "type": "string",
+              "value": "={{$('Decision Agent').item.json.output}}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "4cdf8a39-1a29-4c6e-951c-06b1f23642a2",
+      "name": "Set Decision: Human Review",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        368,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {}
+      },
+      "id": "0d6565c9-3961-4844-b4f9-83aac4e4bc80",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        624,
+        256
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook - Claim Intake": {
+      "main": [
+        [
+          {
+            "node": "Normalize Claim",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Claim": {
+      "main": [
+        [
+          {
+            "node": "Document Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Document Agent": {
+      "main": [
+        [
+          {
+            "node": "Fraud Intelligence Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Model - Document": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Document Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Document Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Document Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fraud Intelligence Agent": {
+      "main": [
+        [
+          {
+            "node": "Decision Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Model - Fraud": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Fraud Intelligence Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fraud Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Fraud Intelligence Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Model - Decision": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Decision Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by Risk": {
+      "main": [
+        [
+          {
+            "node": "Set Decision: Approve",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Set Decision: Human Review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Decision: Approve": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Decision: Human Review": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decision Agent": {
+      "main": [
+        [
+          {
+            "node": "Route by Risk",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond to Webhook": {
+      "main": [
+        []
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "ffbb846e-1d7a-48fa-94bd-aadb9be8c4d8",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "a7535343649e3cbfadbf50c5311960b66aa9b26c120e43f56a1823379f6cf3b9"
+  },
+  "nodeGroups": [],
+  "id": "7iDGVubB8jBROs21",
+  "tags": []
+}
